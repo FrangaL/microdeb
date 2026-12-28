@@ -1,5 +1,5 @@
 variables:
-    BASE_DISTROS: 'buster bullseye sid'
+    BASE_DISTROS: 'buster bullseye bookworm trixie forky sid'
     ARCHS: 'amd64 arm64 armhf'
 
 stages:
@@ -54,16 +54,8 @@ push-readme-hub:
         #
         # Update README and short description Docker Hub.
         # Short Description:
-        buster_short="Debian Buster slim version for docker"
-        bullseye_short="Debian Bullseye slim version for docker"
-        sid_short="Debian Sid slim version for docker"
-        sed -i '18d' README.md
         for distro in $BASE_DISTROS; do
-          case "$distro" in
-            buster) SHORT=$buster_short ;;
-            bullseye) SHORT=$bullseye_short ;;
-            sid) SHORT=$sid_short ;;
-          esac
+          SHORT="Debian ${distro} slim version for docker"
           docker run --rm \
             -v "$(pwd)"/README.md:/data/README.md \
             -e DOCKERHUB_USERNAME="$DOCKER_HUB_USER" \
