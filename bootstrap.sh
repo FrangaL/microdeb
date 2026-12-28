@@ -2,7 +2,25 @@
 
 DISTRO=$1
 ARCHITECTURE=$2
-MIRROR=${3:-http://deb.debian.org/debian}
+COMPONENTS="main contrib non-free"
+SUITES="$DISTRO"
+SECURITY_SUITE=""
+CHECK_VALID=true
+
+case "$DISTRO" in
+  buster | bullseye)
+    MIRROR=${3:-http://archive.debian.org/debian}
+    SECURITY_MIRROR=${SECURITY_MIRROR:-http://archive.debian.org/debian-security}
+    SECURITY_SUITE="$DISTRO-security"
+    [ "$DISTRO" = buster ] && SECURITY_SUITE="buster/updates"
+    SUITES="$DISTRO $DISTRO-updates"
+    CHECK_VALID=false
+    ;;
+  *)
+    MIRROR=${3:-http://deb.debian.org/debian}
+    ;;
+esac
+
 WORK_DIR="$ARCHITECTURE/$DISTRO"
 EXCLUDE="libext2fs2 e2fsprogs ncurses-bin"
 
@@ -13,8 +31,19 @@ echo "========================================"
 echo "Building rootfs Debian $DISTRO/$ARCHITECTURE"
 echo "========================================"
 
-debootstrap --variant=minbase --components="main,contrib,non-free" \
-  --exclude="$EXCLUDE" --arch="$ARCHITECTURE" "$DISTRO" "$WORK_DIR" "$MIRROR" || exit 1
+debootstrap --variant=minbase --components="${COMPONENTS// /,}" \
+  --exclude="${EXCLUDE// /,}" --arch="$ARCHITECTURE" "$DISTRO" "$WORK_DIR" "$MIRROR"
+
+rm -f "$WORK_DIR"/etc/apt/sources.list
+for suite in $SUITES; do
+  echo "deb $MIRROR $suite $COMPONENTS"
+done >"$WORK_DIR"/etc/apt/sources.list
+if [ -n "$SECURITY_SUITE" ]; then
+  echo "deb $SECURITY_MIRROR $SECURITY_SUITE $COMPONENTS" >>"$WORK_DIR"/etc/apt/sources.list
+fi
+if [ "$CHECK_VALID" = false ]; then
+  echo 'Acquire::Check-Valid-Until "false";' >"$WORK_DIR"/etc/apt/apt.conf.d/docker-archive
+fi
 
 echo 'Acquire::Languages "none";' >"$WORK_DIR"/etc/apt/apt.conf.d/docker-no-languages
 echo 'force-unsafe-io' >"$WORK_DIR"/etc/dpkg/dpkg.cfg.d/docker-apt-speedup
