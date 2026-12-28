@@ -8,6 +8,7 @@ on:
   pull_request:
     paths-ignore:
       - '**.md'
+  workflow_dispatch:
   schedule:
     - cron: '10 1 * * 0'
 jobs:
