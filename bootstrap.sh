@@ -16,15 +16,30 @@ case "$DISTRO" in
     SUITES="$DISTRO $DISTRO-updates"
     CHECK_VALID=false
     ;;
-  *)
+  bookworm | trixie | forky)
     MIRROR=${3:-http://deb.debian.org/debian}
+    SECURITY_MIRROR=${SECURITY_MIRROR:-http://deb.debian.org/debian-security}
+    SECURITY_SUITE="$DISTRO-security"
+    SUITES="$DISTRO $DISTRO-updates"
+    COMPONENTS="$COMPONENTS non-free-firmware"
+    ;;
+  sid)
+    MIRROR=${3:-http://deb.debian.org/debian}
+    COMPONENTS="$COMPONENTS non-free-firmware"
+    ;;
+  *)
+    echo "Unsupported release: $DISTRO" >&2
+    exit 1
     ;;
 esac
+
+SCRIPT="/usr/share/debootstrap/scripts/$DISTRO"
+[ -e "$SCRIPT" ] || SCRIPT=/usr/share/debootstrap/scripts/sid
 
 WORK_DIR="$ARCHITECTURE/$DISTRO"
 EXCLUDE="libext2fs2 e2fsprogs ncurses-bin"
 
-rm -rf "$ARCHITECTURE" || true
+rm -rf "$WORK_DIR"
 mkdir -p "$ARCHITECTURE"
 
 echo "========================================"
@@ -32,7 +47,7 @@ echo "Building rootfs Debian $DISTRO/$ARCHITECTURE"
 echo "========================================"
 
 debootstrap --variant=minbase --components="${COMPONENTS// /,}" \
-  --exclude="${EXCLUDE// /,}" --arch="$ARCHITECTURE" "$DISTRO" "$WORK_DIR" "$MIRROR"
+  --exclude="${EXCLUDE// /,}" --arch="$ARCHITECTURE" "$DISTRO" "$WORK_DIR" "$MIRROR" "$SCRIPT"
 
 rm -f "$WORK_DIR"/etc/apt/sources.list
 for suite in $SUITES; do
