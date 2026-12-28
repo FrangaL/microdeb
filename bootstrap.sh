@@ -62,8 +62,8 @@ rm -rf "$WORK_DIR"/var/lib/dpkg/*-old || true
 rm -rf "$WORK_DIR"/var/cache/debconf/*-old || true
 rm -rf "$WORK_DIR"/etc/*- || true
 find "$WORK_DIR"/var/log -depth -type f -print0 | xargs -0 truncate -s 0
-find "$WORK_DIR"/usr/share/doc -depth -type f ! -name copyright -print0 | xargs -0 rm
-find "$WORK_DIR"/usr/share/doc -empty -print0 | xargs -0 rmdir
+find "$WORK_DIR"/usr/share/doc -type f ! -name copyright -delete
+find "$WORK_DIR"/usr/share/doc -mindepth 1 -type d -empty -delete
 mkdir -p "$WORK_DIR"/var/lib/apt/lists/partial
 
 echo "Creating $ARCHITECTURE.$DISTRO.minbase.tar.xz ..."
