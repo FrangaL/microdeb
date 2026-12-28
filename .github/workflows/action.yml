@@ -7,47 +7,38 @@ on:
       - '**.md'
   pull_request:
     paths-ignore:
-    - '**.md'
+      - '**.md'
   schedule:
     - cron: '10 1 * * 0'
 jobs:
   bootstrap:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        DOCKER_REPO: [microdeb]
-        SUITE: ["buster", "bullseye", "sid"]
-        PLATFORM: ["linux/amd64", "linux/arm64", "linux/arm/7"]
+        SUITE: [buster, bullseye, bookworm, trixie, forky, sid]
+        ARCH: [amd64, arm64, armhf]
         include:
-          - {ARCH: amd64,   PLATFORM: "linux/amd64"}
-          - {ARCH: arm64,   PLATFORM: "linux/arm64"}
-          - {ARCH: armhf,   PLATFORM: "linux/arm/7"}
-          - {SUITE: "buster", INCLUDE: "iproute2,wget"}
-          - {SUITE: "bullseye", INCLUDE: "iproute2,wget"}
-          - {SUITE: "sid", INCLUDE: "iproute2,wget"}
+          - {ARCH: amd64, PLATFORM: linux/amd64}
+          - {ARCH: arm64, PLATFORM: linux/arm64}
+          - {ARCH: armhf, PLATFORM: linux/arm/v7}
     steps:
-      - name: Login to DockerHub
-        uses: docker/login-action@v1
-        with:
-          logout: true
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_PASSWORD }}
+      - uses: actions/checkout@v7
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v1
-      - uses: actions/checkout@v2
+        uses: docker/setup-qemu-action@v4
+      - name: Bootstrap
+        run: |
+          docker run --rm --privileged -v "$PWD:/build" -w /build debian:trixie bash -euc '
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates debootstrap debian-archive-keyring pixz xz-utils
+            ./bootstrap.sh ${{ matrix.SUITE }} ${{ matrix.ARCH }}
+          '
       - name: Build
         run: |
-          sudo apt-get -y update
-          sudo apt-get -y install dirmngr gnupg pixz wget ca-certificates curl \
-            gnupg-agent qemu-user-static debootstrap libcap2-bin binfmt-support git debian-archive-keyring
-          sudo update-binfmts --enable
-          sudo bash bootstrap.sh ${{ matrix.SUITE }} ${{ matrix.ARCH }}
-          export DOCKER_BUILDKIT=1
-          VERSION="$(date -u +"%Y-%m-%d")-${{ matrix.ARCH }}"
-          docker build \
+          DOCKER_BUILDKIT=1 docker build \
             --platform "${{ matrix.PLATFORM }}" \
-            --progress plain --pull \
-            --tag "${{ matrix.SUITE }}:$VERSION" \
+            --progress plain \
+            --tag "microdeb/${{ matrix.SUITE }}:${{ matrix.ARCH }}" \
             --build-arg TARBALL="${{ matrix.ARCH }}.${{ matrix.SUITE }}.minbase.tar.xz" \
             --build-arg BUILD_DATE="$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
             --build-arg VERSION="$(date -u +"%Y-%m-%d")" \
@@ -55,6 +46,16 @@ jobs:
             --build-arg VCS_REF="$(git rev-parse --short HEAD)" \
             --build-arg RELEASE_DESCRIPTION="${{ matrix.SUITE }}" \
             .
-          DOCKER_REPO="microdeb"
-          docker tag "${{ matrix.SUITE }}:$VERSION" "$DOCKER_REPO/${{ matrix.SUITE }}:${{ matrix.ARCH }}"
-          docker push "$DOCKER_REPO/${{ matrix.SUITE }}:${{ matrix.ARCH }}"
+      - name: Test
+        run: |
+          docker run --rm --platform "${{ matrix.PLATFORM }}" "microdeb/${{ matrix.SUITE }}:${{ matrix.ARCH }}" \
+            bash -ec 'apt-get update'
+      - name: Login to DockerHub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_PASSWORD }}
+      - name: Push
+        if: github.event_name != 'pull_request'
+        run: docker push "microdeb/${{ matrix.SUITE }}:${{ matrix.ARCH }}"
